@@ -6,6 +6,10 @@
   "scripts": {
     "test": "jest"
   },
+  "jest": {
+    "collectCoverageFrom": ["src/**/*.js"],
+    "coverageProvider": "v8"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/matt-ball/box-cli.git"

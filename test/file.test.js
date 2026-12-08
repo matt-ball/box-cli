@@ -1,50 +1,77 @@
 const fs = require('fs')
-const file = require('../src/file')
+const os = require('os')
 const path = require('path')
+const { Readable } = require('stream')
+const client = require('../src/lib/client')
+const log = require('../src/lib/logger')
+const file = require('../src/file')
 
-let id
-const TEST_DOWNLOAD_DIR = path.join(__dirname, 'downloads')
-const TEST_FILE_PATH = path.join(__dirname, 'data/img.png')
-const DOWNLOAD_PATH = path.join(TEST_DOWNLOAD_DIR, 'downloaded-img.png')
+jest.mock('../src/lib/client', () => ({
+  files: {
+    uploadFile: jest.fn(),
+    get: jest.fn(),
+    getReadStream: jest.fn(),
+    delete: jest.fn()
+  }
+}))
+jest.mock('../src/lib/logger', () => jest.fn())
 
-// Setup: ensure test directories exist
-beforeAll(() => {
-  if (!fs.existsSync(TEST_DOWNLOAD_DIR)) {
-    fs.mkdirSync(TEST_DOWNLOAD_DIR, { recursive: true })
+const fileID = '42'
+const source = path.join(__dirname, 'data/img.png')
+
+beforeEach(() => jest.resetAllMocks())
+
+test('uploads the source bytes under the basename in the requested folder', async () => {
+  const uploaded = { entries: [{ id: fileID, name: 'img.png' }] }
+  const chunks = []
+  client.files.uploadFile.mockImplementation(async (folder, name, stream) => {
+    for await (const chunk of stream) chunks.push(chunk)
+    return uploaded
+  })
+
+  await expect(file(source, { folder: '0' }, { _name: 'upload' })).resolves.toEqual(uploaded)
+  expect(client.files.uploadFile).toHaveBeenCalledWith('0', 'img.png', expect.any(fs.ReadStream))
+  expect(Buffer.concat(chunks)).toEqual(fs.readFileSync(source))
+})
+
+test('gets metadata for the requested file', async () => {
+  const metadata = { id: fileID, name: 'img.png' }
+  client.files.get.mockResolvedValue(metadata)
+
+  await expect(file(fileID, {}, { _name: 'get' })).resolves.toEqual(metadata)
+  expect(client.files.get).toHaveBeenCalledWith(fileID)
+})
+
+test('downloads the file bytes to the requested path before returning', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'box-cli-'))
+  const destination = path.join(directory, 'downloaded-img.png')
+  const bytes = fs.readFileSync(source)
+  client.files.getReadStream.mockResolvedValue(Readable.from([bytes]))
+
+  try {
+    await expect(file(fileID, { path: destination }, { _name: 'download' })).resolves.toBe('Download complete!')
+    expect(client.files.getReadStream).toHaveBeenCalledWith(fileID)
+    expect(fs.readFileSync(destination)).toEqual(bytes)
+  } finally {
+    fs.rmSync(directory, { recursive: true })
   }
 })
 
-// Cleanup: remove test files after all tests
-afterAll(() => {
-  if (fs.existsSync(DOWNLOAD_PATH)) {
-    fs.unlinkSync(DOWNLOAD_PATH)
-  }
+test('deletes the requested file', async () => {
+  client.files.delete.mockResolvedValue(undefined)
+
+  await expect(file(fileID, {}, { _name: 'delete' })).resolves.toBe('File deleted!')
+  expect(client.files.delete).toHaveBeenCalledWith(fileID)
 })
 
-test('can upload a file', async () => {
-  const result = await file(TEST_FILE_PATH, { folder: '0' }, { _name: 'upload' })
-  // only files have entries that we must inspect
-  // other methods can do result.id for example
-  const data = result.entries[0]
-  id = data.id
-  
-  expect(data.name).toBe('img.png')
-})
+test.each([
+  [401, 'You may need to run'],
+  [404, 'The specified file or folder could not be found.'],
+  [409, 'A file or folder with that name already exists.'],
+  [503, 'Box temporarily unavailable']
+])('reports the SDK error for status %i', async (statusCode, message) => {
+  client.files.get.mockRejectedValue(Object.assign(new Error('Box temporarily unavailable'), { statusCode }))
 
-test('can get a file', async () => {
-  const result = await file(id, {}, { _name: 'get' })
-  
-  expect(result.id).toBe(id)
-})
-
-test('can download a file', async () => {
-  const result = await file(id, { path: DOWNLOAD_PATH }, { _name: 'download' })
-  
-  expect(fs.existsSync(DOWNLOAD_PATH)).toBe(true)
-})
-
-test('can delete a file', async () => {
-  const result = await file(id, {}, { _name: 'delete' })
-  
-  expect(result).toBe('File deleted!')
+  await expect(file(fileID, {}, { _name: 'get' })).resolves.toBeUndefined()
+  expect(log).toHaveBeenCalledWith(expect.stringContaining(message))
 })
