@@ -3,17 +3,17 @@ const log = require('./lib/logger')
 
 const operations = {
   get: async (fileRequestId) => {
-    const fileRequest = await client.fileRequests.get(fileRequestId)
+    const fileRequest = await client.fileRequests.getById(fileRequestId)
     log(fileRequest)
     return fileRequest
   },
-  copy: async (options, { fileRequestID }) => {
-    const fileRequest = await client.fileRequests.copy(fileRequestID, { options })
+  copy: async (options, { fileRequest: fileRequestId }) => {
+    const fileRequest = await client.fileRequests.copy(fileRequestId, JSON.parse(options))
     log(fileRequest)
     return fileRequest
   },
-  update: async (options, { fileRequestID }) => {
-    const fileRequest = await client.fileRequests.update(fileRequestID, { options })
+  update: async (options, { fileRequest: fileRequestId }) => {
+    const fileRequest = await client.fileRequests.update(fileRequestId, JSON.parse(options))
     log(fileRequest)
     return fileRequest
   },
