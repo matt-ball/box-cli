@@ -98,4 +98,15 @@ describe('file-requests', () => {
     expect(stdout).toBe('')
     expect(stderr).toContain(`missing required argument '${argument}'`)
   })
+
+  test.each([
+    ['copy', { folder: { id: '301', type: 'folder' } }],
+    ['update', { title: 'Updated intake' }]
+  ])('%s requires the file request ID flag', (command, options) => {
+    const { status, stdout, stderr } = runBox('file-requests', command, JSON.stringify(options))
+
+    expect(status).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr.trim()).toBe("error: required option '-f, --file-request <fileRequestID>' not specified")
+  })
 })
