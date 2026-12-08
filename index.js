@@ -177,12 +177,12 @@ fileRequests
 fileRequests
   .command('copy <options>')
   .description('copy file request')
-  .option('-f, --file-request <fileRequestID>', 'file request id')
+  .requiredOption('-f, --file-request <fileRequestID>', 'file request id')
   .action(cmd('file-requests'))
 fileRequests
   .command('update <options>')
   .description('update file request')
-  .option('-f, --file-request <fileRequestID>', 'file request id')
+  .requiredOption('-f, --file-request <fileRequestID>', 'file request id')
   .action(cmd('file-requests'))
 fileRequests
   .command('delete <fileRequestId>')
